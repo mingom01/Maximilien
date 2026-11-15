@@ -1,0 +1,11 @@
+# Render 블루프린트: New → Blueprint 에서 이 저장소를 고르면 아래대로 서버가 만들어집니다.
+services:
+  - type: web
+    name: sefaed
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true

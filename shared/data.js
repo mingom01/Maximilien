@@ -1,0 +1,90 @@
+// SEFAED — 영웅 10명 데이터 (서버·클라 공용)
+// 무기 type: 'hit' 즉발, 'proj' 투사체.  스킬 키: s1=Shift, s2=E, ult=Q
+export const HEROES = [
+  {
+    id: 'veyla', name: '베일라', en: 'VEYLA', role: '기동 / 전격', hp: 100, speed: 6.6, r: 0.34, h: 1.66,
+    look: { skin: '#BF8461', hair: '#E4E5DF', main: '#267F7A', accent: '#D4AE57', dark: '#202C3C', eye: '#86C9B4', hairdo: 'sweep', extra: 'scarf', gun: 'smg' },
+    weapon: { name: '펄스 기관단총', type: 'hit', dmg: 11.5, rate: 11, mag: 30, reload: 1.5, spread: 0.018, range: 70, head: 1.6, auto: true, zoom: 0.8 },
+    s1: { name: '스파크 스텝', desc: '바라보는 방향으로 짧게 전격 대시', cd: 5, icon: 'dash', ai: 'gap' },
+    s2: { name: '자기 도약', desc: '조준 방향으로 높이 솟구친다', cd: 9, icon: 'leap', ai: 'gap' },
+    ult: { name: '오버드라이브', desc: '7초간 이동·연사 속도 증가, 대시 재사용 대폭 단축', icon: 'bolt', ai: 'fight' },
+  },
+  {
+    id: 'brick', name: '브릭', en: 'BRICK', role: '방어 / 돌파', hp: 145, speed: 5.5, r: 0.42, h: 1.85,
+    look: { skin: '#7A4A32', hair: '#C23B2E', main: '#B8402F', accent: '#D4A24A', dark: '#2E3438', eye: '#E8C36A', hairdo: 'mohawk', extra: 'piston', gun: 'shotgun', bulk: 1.25 },
+    weapon: { name: '리벳 산탄총', type: 'hit', dmg: 5.4, pellets: 9, rate: 1.15, mag: 6, reload: 1.9, spread: 0.075, range: 28, head: 1.3, auto: false, zoom: 0.85 },
+    s1: { name: '피스톤 러시', desc: '앞으로 돌진해 부딪힌 적을 밀쳐내고 피해', cd: 8, icon: 'rush', ai: 'gap' },
+    s2: { name: '전개 방패', desc: '전방에 5초간 유지되는 방벽을 편다', cd: 12, icon: 'wall', ai: 'fight' },
+    ult: { name: '철벽 전진', desc: '6초간 받는 피해 65% 감소, 이동 속도 증가', icon: 'shield', ai: 'fight' },
+  },
+  {
+    id: 'nox', name: '녹스', en: 'NOX', role: '침투 / 암살', hp: 95, speed: 6.9, r: 0.33, h: 1.68,
+    look: { skin: '#15151C', hair: '#7B62C9', main: '#5A4699', accent: '#B9A6FF', dark: '#22202E', eye: '#D9CCFF', hairdo: 'hood', extra: 'cape', gun: 'blade', glowEyes: true },
+    weapon: { name: '초승달 투척검', type: 'proj', pk: 'blade', dmg: 40, rate: 2.4, mag: 6, reload: 1.4, spread: 0.004, speed: 80, head: 1.6, auto: false, zoom: 0.8 },
+    s1: { name: '연막 표식', desc: '시야를 가리는 연막을 던진다', cd: 11, icon: 'smoke', ai: 'fight' },
+    s2: { name: '그림자 교환', desc: '표식을 놓고, 다시 누르면 표식으로 순간이동', cd: 10, icon: 'swap', ai: 'swap' },
+    ult: { name: '무광의 무대', desc: '6초간 모습을 감추고 빨라진다', icon: 'eye', ai: 'fight' },
+  },
+  {
+    id: 'lumi', name: '루미', en: 'LUMI', role: '지원 / 치유', hp: 100, speed: 6.2, r: 0.34, h: 1.6,
+    look: { skin: '#F2C4A8', hair: '#F08FA0', main: '#F1EADB', accent: '#D9607A', dark: '#5A7F78', eye: '#D9607A', hairdo: 'buns', extra: 'bag', gun: 'pistol' },
+    weapon: { name: '앰풀 권총', type: 'hit', dmg: 14, rate: 4.4, mag: 12, reload: 1.3, spread: 0.012, range: 60, head: 1.7, auto: true, zoom: 0.78 },
+    s1: { name: '치유 앰풀', desc: '조준한 아군(없으면 자신)을 즉시 치유', cd: 9, icon: 'heal', ai: 'heal' },
+    s2: { name: '안정화 장막', desc: '5초간 구역 안 아군이 받는 피해 35% 감소', cd: 13, icon: 'dome', ai: 'fight' },
+    ult: { name: '생명의 온실', desc: '8초간 지속 치유 구역을 펼친다', icon: 'leaf', ai: 'heal' },
+  },
+  {
+    id: 'rivet', name: '리벳', en: 'RIVET', role: '설치 / 정비', hp: 100, speed: 6.3, r: 0.32, h: 1.45,
+    look: { skin: '#E8A77C', hair: '#D9703A', main: '#D9A441', accent: '#3FB7A8', dark: '#5B4636', eye: '#3FB7A8', hairdo: 'shaggy', extra: 'pack', gun: 'nailgun', goggles: true },
+    weapon: { name: '네일건', type: 'hit', dmg: 10, rate: 7, mag: 24, reload: 1.5, spread: 0.02, range: 55, head: 1.5, auto: true, zoom: 0.82 },
+    s1: { name: '미니 포탑', desc: '가까운 적을 쏘는 포탑을 설치', cd: 14, icon: 'turret', ai: 'fight' },
+    s2: { name: '현장 수리', desc: '자신을 치유하고 포탑을 완전히 수리', cd: 10, icon: 'wrench', ai: 'heal' },
+    ult: { name: '작업장 전개', desc: '강화 포탑 2기를 펼치고 보호막 50을 얻는다', icon: 'gear', ai: 'fight' },
+  },
+  {
+    id: 'sable', name: '세이블', en: 'SABLE', role: '제어 / 시간', hp: 100, speed: 6.1, r: 0.33, h: 1.8,
+    look: { skin: '#E9C3A3', hair: '#2B2B30', main: '#7A2E55', accent: '#D9B45A', dark: '#23232B', eye: '#D9B45A', hairdo: 'short', extra: 'tails', gun: 'revolver', hat: 'top' },
+    weapon: { name: '시계 지팡이 권총', type: 'hit', dmg: 34, rate: 1.9, mag: 6, reload: 1.7, spread: 0.006, range: 80, head: 1.8, auto: false, zoom: 0.72 },
+    s1: { name: '지연 추', desc: '맞은 적을 3초간 느리게 하는 추를 쏜다', cd: 8, icon: 'slow', ai: 'fight' },
+    s2: { name: '귀환 시각', desc: '3초 전 위치와 체력으로 되돌아간다', cd: 11, icon: 'rewind', ai: 'heal' },
+    ult: { name: '정지된 무도회', desc: '5초간 구역 안 적을 크게 둔화시킨다', icon: 'clock', ai: 'fight' },
+  },
+  {
+    id: 'vesper', name: '베스퍼', en: 'VESPER', role: '정찰 / 저격', hp: 90, speed: 6.1, r: 0.33, h: 1.7,
+    look: { skin: '#6E4630', hair: '#22242C', main: '#35557F', accent: '#C9A04A', dark: '#1E2430', eye: '#C9D8E8', hairdo: 'pony', extra: 'cape', gun: 'sniper', streak: '#D8DEE6' },
+    weapon: { name: '장거리 저격총', type: 'hit', dmg: 52, rate: 0.8, mag: 4, reload: 2.1, spread: 0.05, zspread: 0, range: 140, head: 2, auto: false, zoom: 0.3, scope: true },
+    s1: { name: '관측 표식', desc: '5초간 적의 위치를 벽 너머로 드러낸다', cd: 14, icon: 'scan', ai: 'any' },
+    s2: { name: '와이어 포지션', desc: '조준한 지점으로 와이어를 타고 이동', cd: 10, icon: 'hook', ai: 'flee' },
+    ult: { name: '천문 관측', desc: '8초간 적을 드러내고 저격 피해 50% 증가', icon: 'star', ai: 'fight' },
+  },
+  {
+    id: 'kestrel', name: '케스트럴', en: 'KESTREL', role: '공중 / 견제', hp: 95, speed: 6.4, r: 0.34, h: 1.66,
+    look: { skin: '#D99C74', hair: '#8A5A3A', main: '#8FD9C4', accent: '#E8B04A', dark: '#2F3A40', eye: '#5A3A22', hairdo: 'cap', extra: 'wings', gun: 'carbine', goggles: true },
+    weapon: { name: '볼트 카빈', type: 'hit', dmg: 16, rate: 6.5, mag: 20, reload: 1.5, spread: 0.014, range: 70, head: 1.6, auto: true, zoom: 0.75 },
+    s1: { name: '상승 기류', desc: '수직으로 솟아오른다 (공중에서 점프를 누르고 있으면 활공)', cd: 7, icon: 'up', ai: 'gap' },
+    s2: { name: '풍압 탄', desc: '적을 밀어내는 압축 공기탄 (자신도 밀려난다)', cd: 6, icon: 'wind', ai: 'fight' },
+    ult: { name: '폭풍 항로', desc: '7초간 자유 비행, 풍압 탄 연속 사용', icon: 'wing', ai: 'fight' },
+  },
+  {
+    id: 'brass', name: '브라스', en: 'BRASS', role: '교란 / 중장갑', hp: 190, speed: 5.2, r: 0.44, h: 1.9,
+    look: { skin: '#D9912E', hair: '#D9912E', main: '#D9912E', accent: '#3FB7A8', dark: '#1C1F26', eye: '#7FF0DC', hairdo: 'none', extra: 'boiler', gun: 'cannon', robot: true, bulk: 1.3 },
+    weapon: { name: '증기 대포', type: 'proj', pk: 'shell', dmg: 48, splash: 36, rate: 1.35, mag: 5, reload: 2.2, spread: 0.006, speed: 40, head: 1, auto: false, zoom: 0.85 , radius: 3.6},
+    s1: { name: '공명 펄스', desc: '주변 적에게 피해를 주고 조준을 흔든다', cd: 9, icon: 'pulse', ai: 'near' },
+    s2: { name: '압력 배출', desc: '증기를 뿜어 시야를 가리고 적을 밀어낸다', cd: 10, icon: 'steam', ai: 'near' },
+    ult: { name: '대종의 포효', desc: '넓은 범위에 큰 피해와 교란 파동을 방출', icon: 'bell', ai: 'near' },
+  },
+  {
+    id: 'chime', name: '차임', en: 'CHIME', role: '지원 / 음향', hp: 100, speed: 6.3, r: 0.33, h: 1.62,
+    look: { skin: '#F3D9C6', hair: '#EFE9DA', main: '#F4EFE3', accent: '#E0B23C', dark: '#3D5E8C', eye: '#3D5E8C', hairdo: 'bob', extra: 'ring', gun: 'horn' },
+    weapon: { name: '공명 나팔', type: 'proj', pk: 'note', dmg: 23, splash: 10, rate: 4, mag: 14, reload: 1.5, spread: 0.008, speed: 70, head: 1.4, auto: true, zoom: 0.8 },
+    s1: { name: '박자 증폭', desc: '4초간 자신과 주변 아군의 이동·연사 속도 증가', cd: 10, icon: 'note', ai: 'fight' },
+    s2: { name: '불협화음', desc: '적을 흔들고 지속 피해를 주는 음향 구체', cd: 11, icon: 'orb', ai: 'fight' },
+    ult: { name: '황금 교향곡', desc: '8초간 주변 아군 강화·치유, 적 교란', icon: 'sun', ai: 'fight' },
+  },
+];
+export const HERO = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+export const DIFFS = {
+  easy: { name: '쉬움', err: 0.085, react: 0.6, turn: 3.2, skill: 0.25 },
+  normal: { name: '보통', err: 0.045, react: 0.36, turn: 5.5, skill: 0.6 },
+  hard: { name: '어려움', err: 0.02, react: 0.2, turn: 9, skill: 0.95 },
+};
