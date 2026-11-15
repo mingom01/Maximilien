@@ -1,8 +1,8 @@
 {
-  "name": "sefaed",
+  "name": "maximilien",
   "version": "1.0.0",
   "private": true,
-  "description": "SEFAED — 1대1·2대2 카툰 히어로 슈터 (의존성 없는 Node 서버)",
+  "description": "Maximilien — 1대1·2대2 카툰 히어로 슈터 (의존성 없는 Node 서버)",
   "type": "module",
   "main": "server.js",
   "scripts": {
