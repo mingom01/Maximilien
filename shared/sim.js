@@ -201,7 +201,7 @@ export class Sim {
     const p = this.get(id); if (!p || p.bot) return;
     const i = p.inp;
     i.mx = clamp(+inp.mx || 0, -1, 1); i.mz = clamp(+inp.mz || 0, -1, 1);
-    i.jump = !!inp.jump; i.fire = !!inp.fire; i.zoom = !!inp.zoom; i.s1 = !!inp.s1; i.s2 = !!inp.s2; i.ult = !!inp.ult; i.reload = !!inp.reload;
+    if (Number.isFinite(inp.sq)) p.sq = inp.sq; i.jump = !!inp.jump; i.fire = !!inp.fire; i.zoom = !!inp.zoom; i.s1 = !!inp.s1; i.s2 = !!inp.s2; i.ult = !!inp.ult; i.reload = !!inp.reload;
     if (Number.isFinite(inp.yaw)) p.yaw = inp.yaw; if (Number.isFinite(inp.pitch)) p.pitch = clamp(inp.pitch, -1.5, 1.5);
   }
   start() { this.score = [0, 0]; this.rn = 0; for (const p of this.players) { p.ult = 0; p.k = 0; p.d = 0; } this.startRound(); }
@@ -581,10 +581,10 @@ export class Sim {
   roster() { return this.players.map((p) => ({ id: p.id, name: p.name, team: p.team, hero: p.hero, bot: p.bot })); }
   snapshot() {
     return {
-      ph: this.phase, pt: r2(this.pt), rn: this.rn, sc: this.score, pk: this.pk.map((v) => (v > 0 ? 1 : 0)),
+      tm: Math.round(this.time * 1000), ph: this.phase, pt: r2(this.pt), rn: this.rn, sc: this.score, pk: this.pk.map((v) => (v > 0 ? 1 : 0)),
       P: this.players.map((p) => ({
         id: p.id, x: r2(p.x), y: r2(p.y), z: r2(p.z), vx: r2(p.vx), vy: r2(p.vy), vz: r2(p.vz), yaw: r2(p.yaw), pitch: r2(p.pitch),
-        hp: Math.ceil(p.hp), arm: Math.ceil(p.arm), al: p.alive ? 1 : 0, am: p.ammo, rel: r2(p.rel), cd: [r2(p.cd[0]), r2(p.cd[1])], ult: Math.floor(p.ult),
+        sq: p.sq || 0, hp: Math.ceil(p.hp), arm: Math.ceil(p.arm), al: p.alive ? 1 : 0, am: p.ammo, rel: r2(p.rel), cd: [r2(p.cd[0]), r2(p.cd[1])], ult: Math.floor(p.ult),
         gr: p.ground ? 1 : 0, dT: r2(p.dashT), dv: p.dashT > 0 ? [r2(p.dvx), r2(p.dvy), r2(p.dvz)] : 0, spd: r2(p.spd), fly: p.fly ? 1 : 0, frz: p.frz ? 1 : 0, zm: p.zoom ? 1 : 0,
         bf: Object.keys(p.bf), k: p.k, d: p.d, mk: p.mark, cast: p.castT > 0 ? 1 : 0, ft: r2(p.fireT),
       })),

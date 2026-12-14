@@ -3,7 +3,7 @@ import * as GFX from './gfx.js';
 import * as SFX from './audio.js';
 import { HEROES, HERO } from '../shared/data.js';
 import { MAP_INFO, MAP_IDS, getMap } from '../shared/maps.js';
-import { Sim, stepMove } from '../shared/sim.js';
+import { Sim, stepMove, rayWorld, dirOf } from '../shared/sim.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -76,13 +76,28 @@ function pickHero(id) {
 function showMenu() { S.screen = 'menu'; $('menu').hidden = false; $('hud').hidden = true; $('touch').hidden = true; $('pause').hidden = true; $('result').hidden = true; if (document.pointerLockElement) document.exitPointerLock(); }
 
 /* ---------- 온라인 ---------- */
+const GAME_SERVER = 'maximilien-e5w2.onrender.com';
+const REMOTE = !/^(localhost|127\.|192\.168\.|10\.|\[::1\])/.test(location.hostname) && location.hostname !== GAME_SERVER;
+const WS_URL = REMOTE ? 'wss://' + GAME_SERVER : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+// 무료 서버는 잠들어 있을 수 있으니 페이지를 열자마자 깨워 둔다
+if (REMOTE) { try { fetch('https://' + GAME_SERVER + '/healthz', { mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch (e) { /* */ } }
 function send(m) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(m)); }
 function connect(then) {
   if (S.ws && S.ws.readyState === 1) return then();
-  $('onMsg').textContent = '서버에 연결하는 중…';
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); S.ws = ws;
-  ws.onopen = () => { $('onMsg').textContent = ''; then(); };
-  ws.onerror = () => { $('onMsg').textContent = '서버에 연결할 수 없습니다. (node server.js 로 실행했는지 확인)'; };
+  const t0 = performance.now(), tryOnce = () => {
+    const ws = new WebSocket(WS_URL); S.ws = ws; let opened = false;
+    ws.onopen = () => { opened = true; $('onMsg').textContent = ''; then(); };
+    ws.onerror = () => {
+      if (opened) return;
+      const sec = (performance.now() - t0) / 1000;
+      if (sec < 75) { $('onMsg').textContent = '서버를 깨우는 중… 처음 접속은 최대 1분 걸릴 수 있어요 (' + Math.floor(sec) + '초)'; ws.onclose = null; setTimeout(tryOnce, 3000); }
+      else $('onMsg').textContent = REMOTE ? '서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.' : '서버에 연결할 수 없습니다. (node server.js 로 실행했는지 확인)';
+    };
+    wireWs(ws);
+  };
+  $('onMsg').textContent = '서버에 연결하는 중…'; tryOnce();
+}
+function wireWs(ws) {
   ws.onclose = () => { S.ws = null; S.room = null; renderLobby(); if (G && G.online) { quit(); $('onMsg').textContent = '서버와 연결이 끊어졌습니다.'; } };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onNet(m); };
 }
@@ -90,14 +105,14 @@ function onNet(m) {
   if (m.t === 'room') { S.room = m; renderLobby(); if (G && G.online && !m.playing) { G = null; showMenu(); } }
   else if (m.t === 'err') $('onMsg').textContent = m.m;
   else if (m.t === 'start') beginGame({ online: true, cfg: m.cfg, roster: m.roster, you: m.you, spect: m.spect });
-  else if (m.t === 's' && G && G.online) { G.prev = G.snap; G.snap = m.s; const now = performance.now(); G.tickMs = clamp(lerp(G.tickMs, now - G.snapAt, 0.1), 20, 120); G.snapAt = now; for (const e of m.e) G.evq.push(e); if (m.r) setRoster(m.r); syncPred(); }
+  else if (m.t === 's' && G && G.online) { G.prev = G.snap; G.snap = m.s; const now = performance.now(); G.tickMs = clamp(lerp(G.tickMs, now - G.snapAt, 0.1), 20, 120); G.snapAt = now; pushSnap(m.s, now); for (const e of m.e) G.evq.push(e); if (m.r) setRoster(m.r); syncPred(); }
 }
 function renderLobby() {
   const r = S.room; $('lobby').hidden = !r; $('onEntry').hidden = !!r; if (!r) return;
   $('lbCode').textContent = r.code;
   for (const t of ['A', 'B']) $('lb' + t).innerHTML = r.members.filter((m) => m.team === t).map((m) => `<li>${m.name}${m.id === r.you ? ' (나)' : ''} <small>${HERO[m.hero].name}</small></li>`).join('');
   $('lbHost').hidden = !r.host; $('lbWait').hidden = r.host;
-  const set = (id, v) => $(id).parentNode.querySelectorAll ? document.querySelectorAll(`[data-k="${id}"] button`).forEach((b) => b.classList.toggle('on', b.dataset.v === String(v))) : 0;
+  const set = (k, v) => document.querySelectorAll(`[data-k="${k}"] button`).forEach((b) => b.classList.toggle('on', b.dataset.v === String(v)));
   set('omode', r.cfg.mode); set('omap', r.cfg.map); set('owin', r.cfg.win);
 }
 
@@ -115,7 +130,7 @@ function setRoster(r) { G.roster = new Map(r.map((p) => [p.id, p])); }
 function beginGame(o) {
   const map = getMap(o.cfg.map); GFX.loadMap(map);
   G = { online: o.online, sim: o.sim || null, cfg: o.cfg, map, me: o.you, spect: !!o.spect, auto: !!o.auto, roster: null, snap: null, prev: null, snapAt: performance.now(), tickMs: 33, evq: [], yaw: 0, pitch: 0, lyaw: 0, lpitch: 0,
-    pred: { init: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: false, alive: true, dashT: 0, dvx: 0, dvy: 0, dvz: 0 }, world: { cols: map.boxes, pads: map.pads }, vp: new Map(), fireT: new Map(), trg: new Map(), rec: 0, camLand: 0, wasGr: true, camY: 0, fov: 78, netT: 0, killer: 0, over: false, paused: false, hurt: 0, hitm: 0, lastPh: '', lastCount: 0, bannerT: 0, zoomOn: false, rn: 0, started: false };
+    pred: { init: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: false, alive: true, dashT: 0, dvx: 0, dvy: 0, dvz: 0 }, world: { cols: map.boxes, pads: map.pads }, vp: new Map(), fireT: new Map(), trg: new Map(), buf: [], off: null, seq: 0, hist: [], lAm: null, lRel: false, lFireT: 0, rec: 0, camLand: 0, wasGr: true, camY: 0, fov: 78, netT: 0, killer: 0, over: false, paused: false, hurt: 0, hitm: 0, lastPh: '', lastCount: 0, bannerT: 0, zoomOn: false, rn: 0, started: false };
   setRoster(o.roster);
   const meR = G.roster.get(G.me); G.myTeam = meR ? meR.team : 'A'; G.H = HERO[meR ? meR.hero : S.hero];
   Object.assign(G.pred, { r: G.H.r, h: G.H.h, team: G.myTeam, glide: G.H.id === 'kestrel' });
@@ -168,14 +183,54 @@ function readInput() {
 }
 
 /* ---------- 예측(온라인 내 캐릭터) ---------- */
+// 다른 플레이어는 서버 시각 기준 100ms 뒤를 보간해서 그린다 (도착 간격이 흔들려도 부드럽게)
+const INTERP_MS = 100;
+function pushSnap(s, now) {
+  const d = now - s.tm; G.off = G.off == null || Math.abs(d - G.off) > 400 ? d : G.off + (d - G.off) * 0.05; // 평균 도착 지연(서버 시각과 내 시계 차이)
+  G.buf.push(s); if (G.buf.length > 24) G.buf.shift();
+}
+function interpOf(id) {
+  const B = G.buf; if (B.length < 2) return null;
+  const rt = performance.now() - G.off - INTERP_MS;
+  let i = B.length - 1; while (i > 0 && B[i - 1].tm > rt) i--;
+  if (i === 0) return null;
+  const a = B[i - 1], b = B[i], t = clamp((rt - a.tm) / Math.max(1, b.tm - a.tm), 0, 1);
+  const pa = a.P.find((q) => q.id === id), pb = b.P.find((q) => q.id === id); if (!pa || !pb) return null;
+  if (Math.hypot(pa.x - pb.x, pa.z - pb.z) > 4) return pb;
+  return { x: lerp(pa.x, pb.x, t), y: lerp(pa.y, pb.y, t), z: lerp(pa.z, pb.z, t), yaw: lerpAng(pa.yaw, pb.yaw, t), pitch: lerp(pa.pitch, pb.pitch, t), vx: pb.vx, vz: pb.vz, vy: pb.vy };
+}
+// 내 사격을 서버 답을 기다리지 않고 바로 보여 준다 (맞았는지는 서버가 판정)
+function localFire(me, inp, dt) {
+  G.lFireT = Math.max(0, (G.lFireT || 0) - dt);
+  const W = G.H.weapon;
+  if (!inp.fire || G.lFireT > 0 || !me.al || me.frz || me.cast || G.snap.ph !== 'live' || me.rel > 0 || (G.lAm != null && G.lAm <= 0)) return;
+  G.lFireT = 1 / (W.rate * (me.bf.includes('od') ? 1.25 : 1) * (me.bf.includes('tempo') ? 1.15 : 1) * (me.bf.includes('frozen') ? 0.5 : 1));
+  if (G.lAm != null) G.lAm--;
+  SFX.play(G.H.look.gun, 1); GFX.kickVM(); G.rec = Math.min(0.09, G.rec + (W.scope ? 0.05 : W.pellets ? 0.04 : W.auto ? 0.009 : 0.025));
+  if (W.type !== 'hit') return;
+  const o = [G.pred.x, G.camY, G.pred.z], mz = GFX.muzzleWorld(), sc = W.scope ? (inp.zoom ? 0 : W.spread) : W.spread * (inp.zoom ? 0.6 : 1);
+  for (let n = 0; n < (W.pellets || 1); n++) {
+    const an = Math.random() * Math.PI * 2, m = Math.sqrt(Math.random()) * sc, d = dirOf(G.yaw + Math.cos(an) * m, G.pitch + Math.sin(an) * m);
+    const t = rayWorld(G.world.cols, o, d, W.range, G.myTeam).t, b = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+    GFX.tracer(mz, b, G.H.look.accent, W.scope ? 0.07 : 0.035); if (t < W.range) GFX.burst(b[0], b[1], b[2], 0xffd080, 3, 3, 0.25);
+  }
+}
 function syncPred() {
   const p = G.snap.P.find((q) => q.id === G.me), pr = G.pred; if (!p) return;
   if (!pr.init || !p.al || !pr.alive) { pr.x = p.x; pr.y = p.y; pr.z = p.z; pr.vx = p.vx; pr.vy = p.vy; pr.vz = p.vz; pr.init = true; if (p.frz) { /* 라운드 시작: 서버 시선으로 */ } }
   else {
-    const ex = p.x - pr.x, ey = p.y - pr.y, ez = p.z - pr.z, e = Math.hypot(ex, ey, ez), k = e > 2.5 ? 1 : p.dT > 0 ? 0.5 : 0.12;
-    pr.x += ex * k; pr.y += ey * k; pr.z += ez * k;
-    if (k >= 0.5 || Math.abs(p.vy - pr.vy) > 6 || Math.hypot(p.vx - pr.vx, p.vz - pr.vz) > 7) { pr.vx = p.vx; pr.vy = p.vy; pr.vz = p.vz; }
+    // 서버 위치는 왕복 시간만큼 과거다. 그 입력 번호를 보낼 때의 내 예측 위치와 비교한 오차만 고친다.
+    const H = G.hist; while (H.length && H[0].sq < p.sq) H.shift();
+    const h = H.length && H[0].sq === p.sq ? H[0] : null, bx = h ? h.x : pr.x, by = h ? h.y : pr.y, bz = h ? h.z : pr.z;
+    const ex = p.x - bx, ey = p.y - by, ez = p.z - bz, e = Math.hypot(ex, ey, ez);
+    if (e > 2.5 || !h) { if (e > 2.5) { pr.x = p.x; pr.y = p.y; pr.z = p.z; pr.vx = p.vx; pr.vy = p.vy; pr.vz = p.vz; H.length = 0; } }
+    else if (e > 0.08) { const k = p.dT > 0 ? 0.6 : e > 0.6 ? 0.35 : 0.18; pr.x += ex * k; pr.y += ey * k; pr.z += ez * k; for (const q of H) { q.x += ex * k; q.y += ey * k; q.z += ez * k; } }
+    if (p.dT > 0 || Math.abs(p.vy - pr.vy) > 8 || Math.hypot(p.vx - pr.vx, p.vz - pr.vz) > 9) { pr.vx = p.vx; pr.vy = p.vy; pr.vz = p.vz; }
   }
+  // 탄약은 내가 쏜 만큼 먼저 줄여 보여 준다
+  const W = G.H.weapon;
+  if (p.rel > 0) G.lAm = 0; else if (G.lAm == null || G.lRel) G.lAm = p.am; else G.lAm = Math.max(Math.min(G.lAm, p.am), p.am - Math.ceil(W.rate * 0.35));
+  G.lRel = p.rel > 0;
   pr.spd = p.spd; pr.dashT = p.dT; if (p.dv) { pr.dvx = p.dv[0]; pr.dvy = p.dv[1]; pr.dvz = p.dv[2]; } pr.fly = !!p.fly; pr.frz = !!p.frz; pr.alive = !!p.al;
 }
 
@@ -210,7 +265,7 @@ function updateHud(me, snap, dt) {
   if (me) {
     put('hpNum', me.hp); cls('hpBox', 'low', me.hp <= H.hp * 0.3);
     sty('hpBar', '--hp', (me.hp / H.hp * 100).toFixed(1) + '%'); sty('hpBar', '--ar', Math.min(100 - me.hp / H.hp * 100, me.arm / H.hp * 100).toFixed(1) + '%');
-    put('ammo', me.rel > 0 ? '--' : me.am); cls('ammoBox', 'empty', me.rel <= 0 && me.am <= H.weapon.mag * 0.25);
+    put('ammo', me.rel > 0 ? '--' : (G.online && G.lAm != null ? Math.max(0, G.lAm) : me.am)); cls('ammoBox', 'empty', me.rel <= 0 && me.am <= H.weapon.mag * 0.25);
     sty('relBar', '--p', (me.rel > 0 ? (1 - me.rel / H.weapon.reload) * 100 : 0).toFixed(0) + '%');
     for (let i = 0; i < 2; i++) { const id = 'ab' + i, cd = me.cd[i], full = (i ? H.s2 : H.s1).cd; cls(id, 'cd', cd > 0); put(id + 'n', cd > 0 ? Math.ceil(cd) : ''); sty(id, '--cd', (cd > 0 ? Math.min(1, cd / full) : 0).toFixed(2)); }
     cls('abU', 'rdy', me.ult >= 100); put('abUn', me.ult >= 100 ? '' : me.ult); sty('abU', '--u', (me.ult / 100).toFixed(2));
@@ -235,13 +290,14 @@ function onEvent(e) {
   const fp = G.fp, mine = e.id === G.me;
   switch (e.t) {
     case 'shot': {
+      if (mine && G.online) { if (e.h) GFX.burst(e.b[0], e.b[1], e.b[2], e.h === 2 ? 0xff6080 : 0xffd080, e.h === 2 ? 7 : 4, 3.5, 0.3); break; }
       const r = e.ent ? null : G.roster.get(e.id), H = r ? HERO[r.hero] : null, a = e.ent ? e.a : (mine && fp ? GFX.muzzleWorld() : gunPos(e.id)); if (!a) break;
       GFX.tracer(a, e.b, H ? H.look.accent : '#ffd080', H && H.weapon.scope ? 0.07 : 0.035);
       if (e.h) GFX.burst(e.b[0], e.b[1], e.b[2], e.h === 2 ? 0xff6080 : 0xffd080, e.h === 2 ? 7 : 4, 3.5, 0.3);
       if (e.n === 0) { SFX.play(e.ent ? 'turret' : H.look.gun, mine ? 1 : distVol(a[0], a[1], a[2]) * 0.8); if (mine) { GFX.kickVM(); G.rec = Math.min(0.09, G.rec + (H.weapon.scope ? 0.05 : H.weapon.pellets ? 0.04 : H.weapon.auto ? 0.009 : 0.025)); } else if (!e.ent) G.fireT.set(e.id, 1); }
       break;
     }
-    case 'fire': { const r = G.roster.get(e.id); if (!r) break; const a = gunPos(e.id); SFX.play(HERO[r.hero].look.gun, mine ? 1 : a ? distVol(a[0], a[1], a[2]) * 0.8 : 0.4); if (mine) { GFX.kickVM(); G.rec = Math.min(0.09, G.rec + 0.022); } else G.fireT.set(e.id, 1); break; }
+    case 'fire': { const r = G.roster.get(e.id); if (!r || (mine && G.online)) break; const a = gunPos(e.id); SFX.play(HERO[r.hero].look.gun, mine ? 1 : a ? distVol(a[0], a[1], a[2]) * 0.8 : 0.4); if (mine) { GFX.kickVM(); G.rec = Math.min(0.09, G.rec + 0.022); } else G.fireT.set(e.id, 1); break; }
     case 'hit':
       if (e.to) { const t = G.trg.get(e.to) || {}; t.hurt = 1; G.trg.set(e.to, t); }
       if (e.by === G.me && e.to !== G.me) { G.hitm = 1; $('hitm').className = e.head ? 'head' : ''; num(e.x, e.y, e.z, e.dmg, e.head); SFX.play(e.kill ? 'kill' : e.head ? 'head' : 'hit'); }
@@ -286,19 +342,20 @@ function frame(dt) {
   if (!G.online) {
     if (!G.paused) { if (!G.auto) G.sim.setInput(G.me, inp); let left = Math.min(dt, 0.1); while (left > 0.0001) { const st = Math.min(left, 1 / 45); G.sim.step(st); left -= st; } for (const e of G.sim.drain()) G.evq.push(e); }
     G.prev = G.snap; G.snap = G.sim.snapshot();
-  } else { G.netT += dt; if (G.netT >= 1 / 30) { G.netT = 0; if (!G.spect) send(Object.assign({ t: 'in' }, inp)); } }
+  } else { G.netT += dt; if (G.netT >= 1 / 30) { G.netT = Math.min(G.netT - 1 / 30, 1 / 30); if (!G.spect) { const sq = ++G.seq; send(Object.assign({ t: 'in', sq }, inp)); if (G.pred.init) { const L = G.hist[G.hist.length - 1]; if (L) { L.x = G.pred.x; L.y = G.pred.y; L.z = G.pred.z; } G.hist.push({ sq, x: G.pred.x, y: G.pred.y, z: G.pred.z }); if (G.hist.length > 90) G.hist.shift(); } } } }
   const snap = G.snap; if (!snap) { GFX.render('game', dt, false); return; }
   const me = snap.P.find((p) => p.id === G.me), pr = G.pred;
   if (G.auto && me) { G.yaw = me.yaw; G.pitch = me.pitch; }
-  if (me && G.online && pr.init && me.al && !G.paused) stepMove(pr, inp, Math.min(dt, 0.05), G.world);
+  if (me && G.online && pr.init && me.al && !G.paused) { pr.yaw = G.yaw; if (!Number.isFinite(pr.vx + pr.vy + pr.vz)) { pr.vx = me.vx; pr.vy = me.vy; pr.vz = me.vz; } stepMove(pr, inp, Math.min(dt, 0.05), G.world); }
+  if (me && G.online && !G.spect && !G.paused) localFire(me, inp, dt);
   if (me && !G.online) { pr.x = me.x; pr.y = me.y; pr.z = me.z; pr.ground = !!me.gr; pr.init = true; }
   mk('sim');
   // 보이는 상태 계산
-  const a = G.online && G.prev ? clamp((performance.now() - G.snapAt) / G.tickMs, 0, 1.3) : 1, views = [];
+  const views = [];
   for (const p of snap.P) {
     const r = G.roster.get(p.id); if (!r) continue; const H = HERO[r.hero]; let x = p.x, y = p.y, z = p.z, yaw = p.yaw, pitch = p.pitch;
     if (p.id === G.me && me) { x = pr.x; y = pr.y; z = pr.z; if (!G.auto) { yaw = G.yaw; pitch = G.pitch; } }
-    else if (G.online && G.prev) { const q = G.prev.P.find((k) => k.id === p.id); if (q && Math.hypot(q.x - p.x, q.z - p.z) < 6) { x = lerp(q.x, p.x, a); y = lerp(q.y, p.y, a); z = lerp(q.z, p.z, a); yaw = lerpAng(q.yaw, p.yaw, Math.min(a, 1)); pitch = lerp(q.pitch, p.pitch, Math.min(a, 1)); } }
+    else if (G.online) { const q = interpOf(p.id); if (q) { x = q.x; y = q.y; z = q.z; yaw = q.yaw; pitch = q.pitch; } }
     const ft = G.fireT.get(p.id) || 0; if (ft) G.fireT.set(p.id, 0); const tg = G.trg.get(p.id); if (tg) G.trg.delete(p.id);
     const sy = Math.sin(yaw), cy = Math.cos(yaw);
     const v = { id: p.id, hero: r.hero, team: r.team, x, y, z, yaw, pitch, h: H.h, speed: Math.hypot(p.vx, p.vz), fwd: -sy * p.vx - cy * p.vz, side: cy * p.vx - sy * p.vz, vy: p.vy, ground: !!p.gr, alive: !!p.al, bf: p.bf, fire: !!ft,

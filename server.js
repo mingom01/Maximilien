@@ -14,6 +14,8 @@ const PORT = Number(process.env.PORT) || 8290;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const TICK = 1000 / 30;
+// 테스트용: LAG_MS=120 이면 받는 쪽·보내는 쪽에 각각 절반씩 지연을 넣는다
+const LAG = Number(process.env.LAG_MS) || 0, later = (f) => (LAG ? setTimeout(f, LAG / 2 + Math.random() * LAG * 0.15) : f());
 const lanIPs = () => Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => n.address);
 
 const server = http.createServer((req, res) => {
@@ -43,7 +45,8 @@ class Client {
     this.socket = socket; this.buf = Buffer.alloc(0); this.alive = true; this.room = null; this.pid = 0; this.name = '플레이어'; this.hero = 'veyla'; this.team = 'A'; this.frag = null;
     socket.on('data', (d) => this.onData(d)); socket.on('close', () => this.onClose()); socket.on('error', () => this.onClose());
   }
-  send(obj) { if (!this.alive) return; try { this.socket.write(typeof obj === 'string' ? encodeFrame(obj) : encodeFrame(JSON.stringify(obj))); } catch (e) { /* */ } }
+  send(obj) { if (LAG) { const o = obj; later(() => this.send0(o)); return; } this.send0(obj); }
+  send0(obj) { if (!this.alive) return; try { this.socket.write(typeof obj === 'string' ? encodeFrame(obj) : encodeFrame(JSON.stringify(obj))); } catch (e) { /* */ } }
   onData(d) {
     this.buf = Buffer.concat([this.buf, d]);
     if (this.buf.length > 1 << 18) { this.close(); return; }
@@ -67,7 +70,7 @@ class Client {
         this.frag.push(payload); if (!fin) continue;
         const whole = Buffer.concat(this.frag); this.frag = null;
         let msg; try { msg = JSON.parse(whole.toString('utf8')); } catch (e) { continue; }
-        try { handle(this, msg); } catch (e) { console.error(e); }
+        later(() => { try { handle(this, msg); } catch (e) { console.error(e); } });
       }
     }
   }
